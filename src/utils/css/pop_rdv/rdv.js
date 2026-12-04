@@ -1,6 +1,6 @@
 import fs from "fs";
 import EbilletsService from "../../../services/ebillets.js";
-import PartenairesService from "../services/partenaires.js";
+import PartenairesService from "../../../services/partenaires.js";
 
 // Cache mémoire du template HTML pré-minifié pour éviter les I/O disque et regex répétitifs
 let cachedHtmlParts = null;
