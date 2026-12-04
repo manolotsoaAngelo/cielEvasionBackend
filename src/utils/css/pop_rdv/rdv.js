@@ -27,23 +27,46 @@ export function clear_rdv_html_cache() {
   cachedHtmlParts = null;
 }
 
+async function mapWithConcurrency(items, limit, mapper) {
+  const results = new Array(items.length);
+  let nextIndex = 0;
+
+  async function worker() {
+    while (nextIndex < items.length) {
+      const currentIndex = nextIndex++;
+      results[currentIndex] = await mapper(items[currentIndex]);
+    }
+  }
+
+  const workerCount = Math.min(limit, items.length);
+  await Promise.all(Array.from({ length: workerCount }, () => worker()));
+  return results;
+}
+
 export async function pop_rdv_css() {
   const [headAndBody, closingBody] = getHtmlParts();
 
-  let all_partenaire = [];
   let all_ebillet = [];
   try {
-    let data = await EbilletsService.getAll();
-    all_ebillet = await array.forEach(async data => {
-      data.partenaire = await PartenairesService.getByIdEbillet(data._id);
-    });
+    const data = await EbilletsService.getAll();
+    if (Array.isArray(data)) {
+      all_ebillet = await mapWithConcurrency(data, 20, async (item) => {
+        let partenaire = null;
+        try {
+          partenaire = await PartenairesService.getByIdEbillet(item._id);
+        } catch (err) {
+          console.error(`Erreur lors de la récupération du partenaire pour l'e-billet ${item._id} :`, err);
+        }
+        return { ...item, partenaire };
+      });
+    }
   } catch (error) {
     console.error("Erreur lors de la récupération des e-billets dans pop_rdv_css :", error);
     all_ebillet = [];
   }
 
   // JSON.stringify est déjà compact et minifié ; protection contre la rupture de balise script
-  const safeJson = JSON.stringify(all_ebillet).replace(/</g, "\\u003c");
+  const safeJson = JSON.stringify(all_ebillet || []).replace(/</g, "\\u003c");
   const scriptTag = `<script>all_ebillet=${safeJson};</script>`;
 
   return { html: `${headAndBody}${scriptTag}${closingBody}` };
