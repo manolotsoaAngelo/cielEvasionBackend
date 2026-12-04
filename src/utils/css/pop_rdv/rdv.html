@@ -1681,11 +1681,7 @@
         </div>
     </div>
     <script>
-        let all_partenaire;
         let all_ebillet;
-        if (!all_partenaire) {
-            all_partenaire = [];
-        }
         if (!all_ebillet) {
             all_ebillet = [{
                 ref: 'E241230-3',
@@ -1742,41 +1738,77 @@
             }];
         }
 
+        const CIEL_EVASION_PARTENAIRE_ID = "15d9204a-b1d1-4288-8e5e-24e0fde1b8d3";
         let partenaire;
-        let lieu = null;
         let ebillet;
+        let showLieuStep = true;
         let souscriptionUtilisee = false;
         const today = new Date();
 
         let currentStep = 1;
         const totalSteps = 5;
-        function updatePartenaireState() {
-            partenaire = Array.isArray(all_partenaire)
-                ? all_partenaire.find((item) => item && item._id && String(item._id).toLowerCase() === "15d9204a-b1d1-4288-8e5e-24e0fde1b8d3") || null
-                : null;
-            if (!partenaire) {
-                lieu = null;
-                document.querySelectorAll('input[name="lieu_preference"]').forEach((radio) => {
-                    radio.checked = false;
-                });
+
+        function isCielEvasionPartenaire(ticket) {
+            if (!ticket || !ticket.partenaire) return false;
+            const partenaireId = typeof ticket.partenaire === 'object'
+                ? ticket.partenaire._id
+                : ticket.partenaire;
+            return partenaireId === CIEL_EVASION_PARTENAIRE_ID;
+        }
+
+        function clearLieuSelection() {
+            document.querySelectorAll('input[name="lieu_preference"]').forEach((radio) => {
+                radio.checked = false;
+            });
+        }
+
+        function syncLieuStepState(ticket) {
+            if (isCielEvasionPartenaire(ticket)) {
+                showLieuStep = true;
+            } else {
+                showLieuStep = false;
+                clearLieuSelection();
             }
         }
+
+        function shouldSkipLieu() {
+            return ebillet ? !isCielEvasionPartenaire(ebillet) : !showLieuStep;
+        }
+
+        function shouldSkipSouscription() {
+            return Boolean(ebillet && ebillet.souscription === true);
+        }
+
+        function isStepSkipped(step) {
+            if (step === 3) return shouldSkipLieu();
+            if (step === 4) return shouldSkipSouscription();
+            return false;
+        }
+
+        function getNextAvailableStep(fromStep) {
+            let next = fromStep + 1;
+            while (next <= totalSteps && isStepSkipped(next)) {
+                next++;
+            }
+            return next;
+        }
+
+        function getPrevAvailableStep(fromStep) {
+            let prev = fromStep - 1;
+            while (prev >= 1 && isStepSkipped(prev)) {
+                prev--;
+            }
+            return prev;
+        }
+
         function updateStepUI() {
             const tab3 = document.getElementById('tab-3');
             if (tab3) {
-                if (partenaire === null) {
-                    tab3.style.display = 'none';
-                } else {
-                    tab3.style.display = 'block';
-                }
+                tab3.style.display = shouldSkipLieu() ? 'none' : 'block';
             }
             const tab4 = document.getElementById('tab-4');
             if (tab4) {
-                if (ebillet && ebillet.souscription === true) {
-                    tab4.style.display = 'none';
-                } else {
-                    tab4.style.display = 'block';
-                }
+                tab4.style.display = shouldSkipSouscription() ? 'none' : 'block';
             }
             for (let i = 1; i <= totalSteps; i++) {
                 document.getElementById(`step-${i}`).classList.remove('active');
@@ -1859,7 +1891,7 @@
                     return false;
                 }
 
-                updatePartenaireState();
+                syncLieuStepState(ebillet);
 
                 updateAvailabilityDatesMax(ebillet);
                 const isRefValid = refValue.toLowerCase() === ebillet.ref.toLowerCase();
@@ -2022,11 +2054,6 @@
                 }
             }
 
-            if (currentStep === 3) {
-                const checkedLieu = document.querySelector('input[name="lieu_preference"]:checked');
-                lieu = checkedLieu ? checkedLieu.value : null;
-            }
-
             if (currentStep === 4) {
                 const radioYes = document.getElementById('garantie-oui');
                 const radioNo = document.getElementById('garantie-non');
@@ -2046,15 +2073,13 @@
         function nextStep() {
             if (!validateCurrentStep()) return;
             if (currentStep < totalSteps) {
-                currentStep++;
-                if (currentStep === 3 && !partenaire) {
-                    lieu = null;
-                    currentStep = 4;
+                const next = getNextAvailableStep(currentStep);
+                if (next <= totalSteps) {
+                    currentStep = next;
+                    updateStepUI();
+                } else {
+                    submitForm();
                 }
-                if (currentStep === 4 && ebillet && ebillet.souscription === true) {
-                    currentStep = 5;
-                }
-                updateStepUI();
             } else {
                 submitForm();
             }
@@ -2067,23 +2092,17 @@
             isSouscriptionLoading = false;
 
             if (currentStep > 1) {
-                currentStep--;
-                if (currentStep === 4 && ebillet && ebillet.souscription === true) {
-                    currentStep = 3;
+                const prev = getPrevAvailableStep(currentStep);
+                if (prev >= 1) {
+                    currentStep = prev;
+                    updateStepUI();
                 }
-                if (currentStep === 3 && !partenaire) {
-                    currentStep = 2;
-                }
-                updateStepUI();
             } else {
                 sendReturnMessage({ type_msg: "annulation" });
             }
         }
         function goToStep(step) {
-            if (step === 3 && !partenaire) {
-                return;
-            }
-            if (step === 4 && ebillet && ebillet.souscription === true) {
+            if (isStepSkipped(step)) {
                 return;
             }
             if (step < currentStep) {
@@ -2091,6 +2110,14 @@
                 updateStepUI();
             } else if (step > currentStep) {
                 if (validateCurrentStep()) {
+                    if (isStepSkipped(step)) {
+                        const next = getNextAvailableStep(currentStep);
+                        if (next <= totalSteps) {
+                            currentStep = next;
+                            updateStepUI();
+                        }
+                        return;
+                    }
                     currentStep = step;
                     updateStepUI();
                 }
@@ -2148,11 +2175,9 @@
             const h2 = document.getElementById('horaire-2').value;
             const d3 = document.getElementById('date-3').value;
             const h3 = document.getElementById('horaire-3').value;
-            if (partenaire) {
-                lieu = document.querySelector('input[name="lieu_preference"]:checked')?.value || null;
-            } else {
-                lieu = null;
-            }
+            const lieuSelected = shouldSkipLieu()
+                ? null
+                : (document.querySelector('input[name="lieu_preference"]:checked')?.value || "Non spécifié");
             const garantieOui = (ebillet && ebillet.souscription === true);
 
             let garantieText = 'Non souscrite';
@@ -2200,9 +2225,9 @@
           <span class="recap-label">Disponibilité 3 :</span>
           <span class="recap-val">${d3} (${h3})</span>
         </div>
-        ${partenaire ? `<div class="recap-item">
+        ${lieuSelected !== null ? `<div class="recap-item">
           <span class="recap-label">Lieu de préférence :</span>
-          <span class="recap-val">${lieu || "Non spécifié"}</span>
+          <span class="recap-val">${lieuSelected}</span>
         </div>` : ''}
         <div class="recap-item">
           <span class="recap-label">Garantie Imprévus :</span>
@@ -2236,7 +2261,7 @@
             resultat.choixHoraireDate2 = h2;
             resultat.rdvDemand111 = d3;
             resultat.choixHoraireDate3 = h3;
-            resultat.lieu = lieu;
+            resultat.lieu = lieuSelected;
             resultat.lieu111 = tel;
             resultat.date_de_naissance = dateNaissanceVal;
             resultat.poids = Number(poids);
@@ -2252,8 +2277,8 @@
         }
         function resetForm() {
             document.getElementById('multi-step-form').reset();
-            partenaire = undefined;
-            lieu = null;
+            ebillet = undefined;
+            showLieuStep = true;
             souscriptionUtilisee = false;
             updateAvailabilityDatesMax();
             if (souscriptionTimer) {
@@ -2733,7 +2758,7 @@
             }
 
             if (ebillet) {
-                updatePartenaireState();
+                syncLieuStepState(ebillet);
                 updateAvailabilityDatesMax(ebillet);
                 const refInput = document.getElementById('ref-ebillet');
                 const nameInput = document.getElementById('nom-prenom');
@@ -2766,7 +2791,15 @@
                                 all_ebillet[idx] = { ...all_ebillet[idx], ...ebillet };
                             }
                         }
+                        syncLieuStepState(ebillet);
                         updateAvailabilityDatesMax(ebillet);
+                        if (currentStep === 3 && shouldSkipLieu()) {
+                            const next = getNextAvailableStep(currentStep);
+                            if (next <= totalSteps) {
+                                currentStep = next;
+                            }
+                        }
+                        updateStepUI();
                     }
                 }
                 if (data.type_msg === 'ebillet') {
