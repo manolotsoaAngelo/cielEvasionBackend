@@ -33,14 +33,14 @@ export async function pop_rdv_css() {
   let all_partenaire = [];
   let all_ebillet = [];
   try {
-    const [data, data_partenaire] = await Promise.all([
+    const [ebilletsRes, partenairesRes] = await Promise.allSettled([
       EbilletsService.getAll(),
       PartenairesService.getAll(),
     ]);
+    const data = ebilletsRes.status === "fulfilled" ? ebilletsRes.value : [];
+    const data_partenaire = partenairesRes.status === "fulfilled" ? partenairesRes.value : [];
+    all_partenaire = Array.isArray(data_partenaire) ? data_partenaire : (data_partenaire ? [data_partenaire] : []);
     all_ebillet = Array.isArray(data) ? data : (data ? [data] : []);
-    all_partenaire = Array.isArray(data_partenaire)
-      ? data_partenaire
-      : (data_partenaire ? [data_partenaire] : []);
   } catch (error) {
     console.error("Erreur lors de la récupération des e-billets dans pop_rdv_css :", error);
     all_ebillet = [];

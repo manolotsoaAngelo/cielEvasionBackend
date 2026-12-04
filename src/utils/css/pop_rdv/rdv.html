@@ -1747,41 +1747,23 @@
         let souscriptionUtilisee = false;
         const today = new Date();
 
-        function isLieuVisible() {
-            return Boolean(partenaire);
-        }
-
-        function isStepHidden(step) {
-            if (step === 3 && !isLieuVisible()) return true;
-            if (step === 4 && ebillet && ebillet.souscription === true) return true;
-            return false;
-        }
-
-        function resolvePartenaire() {
-            partenaire = (all_partenaire || []).find(
-                (item) => item && item._id && item._id.toLowerCase() === "15d9204a-b1d1-4288-8e5e-24e0fde1b8d3"
-            );
-            return partenaire;
-        }
-
         let currentStep = 1;
         const totalSteps = 5;
+        function resolvePartenaire() {
+            partenaire = Array.isArray(all_partenaire)
+                ? all_partenaire.find((item) => item && item._id && item._id.toLowerCase() === "15d9204a-b1d1-4288-8e5e-24e0fde1b8d3")
+                : undefined;
+            if (!partenaire) {
+                document.querySelectorAll('input[name="lieu_preference"]').forEach(radio => {
+                    radio.checked = false;
+                });
+            }
+        }
         function updateStepUI() {
             const tab3 = document.getElementById('tab-3');
-            const showLieu = isLieuVisible();
             if (tab3) {
-                tab3.style.display = showLieu ? 'block' : 'none';
+                tab3.style.display = partenaire ? 'block' : 'none';
             }
-            const lieuInputs = document.querySelectorAll('input[name="lieu_preference"]');
-            lieuInputs.forEach((input, index) => {
-                if (index === 0) {
-                    input.required = showLieu;
-                }
-                if (!showLieu) {
-                    input.checked = false;
-                }
-            });
-
             const tab4 = document.getElementById('tab-4');
             if (tab4) {
                 if (ebillet && ebillet.souscription === true) {
@@ -2054,8 +2036,11 @@
             if (!validateCurrentStep()) return;
             if (currentStep < totalSteps) {
                 currentStep++;
-                while (currentStep < totalSteps && isStepHidden(currentStep)) {
-                    currentStep++;
+                if (currentStep === 3 && !partenaire) {
+                    currentStep = 4;
+                }
+                if (currentStep === 4 && ebillet && ebillet.souscription === true) {
+                    currentStep = 5;
                 }
                 updateStepUI();
             } else {
@@ -2071,8 +2056,11 @@
 
             if (currentStep > 1) {
                 currentStep--;
-                while (currentStep > 1 && isStepHidden(currentStep)) {
-                    currentStep--;
+                if (currentStep === 4 && ebillet && ebillet.souscription === true) {
+                    currentStep = 3;
+                }
+                if (currentStep === 3 && !partenaire) {
+                    currentStep = 2;
                 }
                 updateStepUI();
             } else {
@@ -2080,7 +2068,10 @@
             }
         }
         function goToStep(step) {
-            if (isStepHidden(step)) {
+            if (step === 3 && !partenaire) {
+                return;
+            }
+            if (step === 4 && ebillet && ebillet.souscription === true) {
                 return;
             }
             if (step < currentStep) {
@@ -2145,8 +2136,8 @@
             const h2 = document.getElementById('horaire-2').value;
             const d3 = document.getElementById('date-3').value;
             const h3 = document.getElementById('horaire-3').value;
-            const showLieu = isLieuVisible();
-            const lieuSelected = showLieu
+            const hasLieuChoice = Boolean(partenaire);
+            const lieuSelected = hasLieuChoice
                 ? (document.querySelector('input[name="lieu_preference"]:checked')?.value || "Non spécifié")
                 : null;
             const garantieOui = (ebillet && ebillet.souscription === true);
@@ -2196,7 +2187,7 @@
           <span class="recap-label">Disponibilité 3 :</span>
           <span class="recap-val">${d3} (${h3})</span>
         </div>
-        ${showLieu ? `
+        ${hasLieuChoice ? `
         <div class="recap-item">
           <span class="recap-label">Lieu de préférence :</span>
           <span class="recap-val">${lieuSelected}</span>
@@ -2233,7 +2224,7 @@
             resultat.choixHoraireDate2 = h2;
             resultat.rdvDemand111 = d3;
             resultat.choixHoraireDate3 = h3;
-            if (showLieu) {
+            if (hasLieuChoice) {
                 resultat.lieu = lieuSelected;
             }
             resultat.lieu111 = tel;
@@ -2821,7 +2812,6 @@
                     el.addEventListener('click', handleBeneficiaireFieldClick);
                 }
             });
-            updateStepUI();
         });
     </script>
 </body>
