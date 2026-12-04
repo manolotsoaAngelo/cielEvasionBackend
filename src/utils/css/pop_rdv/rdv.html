@@ -1342,7 +1342,8 @@
                         <div class="validite-info-text">
                             <span class="validite-info-title">
                                 Validité du e-billet
-                                <span id="badge-prolonge-status" class="badge-prolonge-pill" style="display: none;">Prolongé (+1 an)</span>
+                                <span id="badge-prolonge-status" class="badge-prolonge-pill"
+                                    style="display: none;">Prolongé (+1 an)</span>
                             </span>
                             <span class="validite-info-desc">Votre e-billet est valide jusqu'au <span
                                     id="step2-validite-date" class="validite-date-highlight">Vendredi 26 Mai
@@ -1361,7 +1362,8 @@
                                 <span>Prolonger la validité de 1 an (+12 mois)</span>
                             </button>
                         </div>
-                        <div id="validite-action-deja-prolonge" class="validite-deja-prolonge-box" style="display: none;">
+                        <div id="validite-action-deja-prolonge" class="validite-deja-prolonge-box"
+                            style="display: none;">
                             <div class="validite-deja-prolonge-badge">
                                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
                                     stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
@@ -1371,7 +1373,8 @@
                                 <span>Extension de validité appliquée (+1 an)</span>
                             </div>
                             <p class="validite-deja-prolonge-text">
-                                Ce e-billet a déjà bénéficié d'une prolongation de 12 mois. La date de fin de validité indiquée ci-dessus intègre déjà cette extension.
+                                Ce e-billet a déjà bénéficié d'une prolongation de 12 mois. La date de fin de validité
+                                indiquée ci-dessus intègre déjà cette extension.
                             </p>
                         </div>
                     </div>
@@ -1678,7 +1681,11 @@
         </div>
     </div>
     <script>
+        let all_partenaire;
         let all_ebillet;
+        if (!all_partenaire) {
+            all_partenaire = [];
+        }
         if (!all_ebillet) {
             all_ebillet = [{
                 ref: 'E241230-3',
@@ -1735,13 +1742,46 @@
             }];
         }
 
+        let partenaire;
         let ebillet;
         let souscriptionUtilisee = false;
         const today = new Date();
 
+        function isLieuVisible() {
+            return Boolean(partenaire);
+        }
+
+        function isStepHidden(step) {
+            if (step === 3 && !isLieuVisible()) return true;
+            if (step === 4 && ebillet && ebillet.souscription === true) return true;
+            return false;
+        }
+
+        function resolvePartenaire() {
+            partenaire = (all_partenaire || []).find(
+                (item) => item && item._id && item._id.toLowerCase() === "15d9204a-b1d1-4288-8e5e-24e0fde1b8d3"
+            );
+            return partenaire;
+        }
+
         let currentStep = 1;
         const totalSteps = 5;
         function updateStepUI() {
+            const tab3 = document.getElementById('tab-3');
+            const showLieu = isLieuVisible();
+            if (tab3) {
+                tab3.style.display = showLieu ? 'block' : 'none';
+            }
+            const lieuInputs = document.querySelectorAll('input[name="lieu_preference"]');
+            lieuInputs.forEach((input, index) => {
+                if (index === 0) {
+                    input.required = showLieu;
+                }
+                if (!showLieu) {
+                    input.checked = false;
+                }
+            });
+
             const tab4 = document.getElementById('tab-4');
             if (tab4) {
                 if (ebillet && ebillet.souscription === true) {
@@ -1830,6 +1870,9 @@
                     showPopup("Aucun e-billet trouvé avec la référence saisie.", "e-Billet introuvable");
                     return false;
                 }
+
+                resolvePartenaire();
+
                 updateAvailabilityDatesMax(ebillet);
                 const isRefValid = refValue.toLowerCase() === ebillet.ref.toLowerCase();
                 const nomLower = ebillet.nom.toLowerCase();
@@ -2011,8 +2054,8 @@
             if (!validateCurrentStep()) return;
             if (currentStep < totalSteps) {
                 currentStep++;
-                if (currentStep === 4 && ebillet && ebillet.souscription === true) {
-                    currentStep = 5;
+                while (currentStep < totalSteps && isStepHidden(currentStep)) {
+                    currentStep++;
                 }
                 updateStepUI();
             } else {
@@ -2028,8 +2071,8 @@
 
             if (currentStep > 1) {
                 currentStep--;
-                if (currentStep === 4 && ebillet && ebillet.souscription === true) {
-                    currentStep = 3;
+                while (currentStep > 1 && isStepHidden(currentStep)) {
+                    currentStep--;
                 }
                 updateStepUI();
             } else {
@@ -2037,7 +2080,7 @@
             }
         }
         function goToStep(step) {
-            if (step === 4 && ebillet && ebillet.souscription === true) {
+            if (isStepHidden(step)) {
                 return;
             }
             if (step < currentStep) {
@@ -2102,7 +2145,10 @@
             const h2 = document.getElementById('horaire-2').value;
             const d3 = document.getElementById('date-3').value;
             const h3 = document.getElementById('horaire-3').value;
-            const lieuSelected = document.querySelector('input[name="lieu_preference"]:checked')?.value || "Non spécifié";
+            const showLieu = isLieuVisible();
+            const lieuSelected = showLieu
+                ? (document.querySelector('input[name="lieu_preference"]:checked')?.value || "Non spécifié")
+                : null;
             const garantieOui = (ebillet && ebillet.souscription === true);
 
             let garantieText = 'Non souscrite';
@@ -2150,10 +2196,11 @@
           <span class="recap-label">Disponibilité 3 :</span>
           <span class="recap-val">${d3} (${h3})</span>
         </div>
+        ${showLieu ? `
         <div class="recap-item">
           <span class="recap-label">Lieu de préférence :</span>
           <span class="recap-val">${lieuSelected}</span>
-        </div>
+        </div>` : ''}
         <div class="recap-item">
           <span class="recap-label">Garantie Imprévus :</span>
           <span class="recap-val" style="color: ${garantieColor};">
@@ -2186,7 +2233,9 @@
             resultat.choixHoraireDate2 = h2;
             resultat.rdvDemand111 = d3;
             resultat.choixHoraireDate3 = h3;
-            resultat.lieu = lieuSelected;
+            if (showLieu) {
+                resultat.lieu = lieuSelected;
+            }
             resultat.lieu111 = tel;
             resultat.date_de_naissance = dateNaissanceVal;
             resultat.poids = Number(poids);
@@ -2202,6 +2251,7 @@
         }
         function resetForm() {
             document.getElementById('multi-step-form').reset();
+            partenaire = undefined;
             souscriptionUtilisee = false;
             updateAvailabilityDatesMax();
             if (souscriptionTimer) {
@@ -2681,6 +2731,7 @@
             }
 
             if (ebillet) {
+                resolvePartenaire();
                 updateAvailabilityDatesMax(ebillet);
                 const refInput = document.getElementById('ref-ebillet');
                 const nameInput = document.getElementById('nom-prenom');
@@ -2770,6 +2821,7 @@
                     el.addEventListener('click', handleBeneficiaireFieldClick);
                 }
             });
+            updateStepUI();
         });
     </script>
 </body>

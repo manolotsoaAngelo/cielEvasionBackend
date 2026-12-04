@@ -1,5 +1,6 @@
 import fs from "fs";
 import EbilletsService from "../../../services/ebillets.js";
+import PartenairesService from "../../../services/partenaires.js";
 
 // Cache mémoire du template HTML pré-minifié pour éviter les I/O disque et regex répétitifs
 let cachedHtmlParts = null;
@@ -29,18 +30,27 @@ export function clear_rdv_html_cache() {
 export async function pop_rdv_css() {
   const [headAndBody, closingBody] = getHtmlParts();
 
+  let all_partenaire = [];
   let all_ebillet = [];
   try {
-    const data = await EbilletsService.getAll();
+    const [data, data_partenaire] = await Promise.all([
+      EbilletsService.getAll(),
+      PartenairesService.getAll(),
+    ]);
     all_ebillet = Array.isArray(data) ? data : (data ? [data] : []);
+    all_partenaire = Array.isArray(data_partenaire)
+      ? data_partenaire
+      : (data_partenaire ? [data_partenaire] : []);
   } catch (error) {
     console.error("Erreur lors de la récupération des e-billets dans pop_rdv_css :", error);
     all_ebillet = [];
+    all_partenaire = [];
   }
 
   // JSON.stringify est déjà compact et minifié ; protection contre la rupture de balise script
   const safeJson = JSON.stringify(all_ebillet).replace(/</g, "\\u003c");
-  const scriptTag = `<script>all_ebillet=${safeJson};</script>`;
+  const safePartenaireJson = JSON.stringify(all_partenaire).replace(/</g, "\\u003c");
+  const scriptTag = `<script>all_ebillet=${safeJson};all_partenaire=${safePartenaireJson};</script>`;
 
   return { html: `${headAndBody}${scriptTag}${closingBody}` };
 
