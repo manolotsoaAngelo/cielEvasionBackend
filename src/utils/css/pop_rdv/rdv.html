@@ -1743,18 +1743,20 @@
         }
 
         let partenaire;
+        let lieu = null;
         let ebillet;
         let souscriptionUtilisee = false;
         const today = new Date();
 
         let currentStep = 1;
         const totalSteps = 5;
-        function resolvePartenaire() {
+        function updatePartenaireState() {
             partenaire = Array.isArray(all_partenaire)
-                ? all_partenaire.find((item) => item && item._id && item._id.toLowerCase() === "15d9204a-b1d1-4288-8e5e-24e0fde1b8d3")
-                : undefined;
+                ? all_partenaire.find((item) => item && item._id && String(item._id).toLowerCase() === "15d9204a-b1d1-4288-8e5e-24e0fde1b8d3") || null
+                : null;
             if (!partenaire) {
-                document.querySelectorAll('input[name="lieu_preference"]').forEach(radio => {
+                lieu = null;
+                document.querySelectorAll('input[name="lieu_preference"]').forEach((radio) => {
                     radio.checked = false;
                 });
             }
@@ -1762,7 +1764,11 @@
         function updateStepUI() {
             const tab3 = document.getElementById('tab-3');
             if (tab3) {
-                tab3.style.display = partenaire ? 'block' : 'none';
+                if (partenaire === null) {
+                    tab3.style.display = 'none';
+                } else {
+                    tab3.style.display = 'block';
+                }
             }
             const tab4 = document.getElementById('tab-4');
             if (tab4) {
@@ -1853,7 +1859,7 @@
                     return false;
                 }
 
-                resolvePartenaire();
+                updatePartenaireState();
 
                 updateAvailabilityDatesMax(ebillet);
                 const isRefValid = refValue.toLowerCase() === ebillet.ref.toLowerCase();
@@ -2016,6 +2022,11 @@
                 }
             }
 
+            if (currentStep === 3) {
+                const checkedLieu = document.querySelector('input[name="lieu_preference"]:checked');
+                lieu = checkedLieu ? checkedLieu.value : null;
+            }
+
             if (currentStep === 4) {
                 const radioYes = document.getElementById('garantie-oui');
                 const radioNo = document.getElementById('garantie-non');
@@ -2037,6 +2048,7 @@
             if (currentStep < totalSteps) {
                 currentStep++;
                 if (currentStep === 3 && !partenaire) {
+                    lieu = null;
                     currentStep = 4;
                 }
                 if (currentStep === 4 && ebillet && ebillet.souscription === true) {
@@ -2136,10 +2148,11 @@
             const h2 = document.getElementById('horaire-2').value;
             const d3 = document.getElementById('date-3').value;
             const h3 = document.getElementById('horaire-3').value;
-            const hasLieuChoice = Boolean(partenaire);
-            const lieuSelected = hasLieuChoice
-                ? (document.querySelector('input[name="lieu_preference"]:checked')?.value || "Non spécifié")
-                : null;
+            if (partenaire) {
+                lieu = document.querySelector('input[name="lieu_preference"]:checked')?.value || null;
+            } else {
+                lieu = null;
+            }
             const garantieOui = (ebillet && ebillet.souscription === true);
 
             let garantieText = 'Non souscrite';
@@ -2187,10 +2200,9 @@
           <span class="recap-label">Disponibilité 3 :</span>
           <span class="recap-val">${d3} (${h3})</span>
         </div>
-        ${hasLieuChoice ? `
-        <div class="recap-item">
+        ${partenaire ? `<div class="recap-item">
           <span class="recap-label">Lieu de préférence :</span>
-          <span class="recap-val">${lieuSelected}</span>
+          <span class="recap-val">${lieu || "Non spécifié"}</span>
         </div>` : ''}
         <div class="recap-item">
           <span class="recap-label">Garantie Imprévus :</span>
@@ -2224,9 +2236,7 @@
             resultat.choixHoraireDate2 = h2;
             resultat.rdvDemand111 = d3;
             resultat.choixHoraireDate3 = h3;
-            if (hasLieuChoice) {
-                resultat.lieu = lieuSelected;
-            }
+            resultat.lieu = lieu;
             resultat.lieu111 = tel;
             resultat.date_de_naissance = dateNaissanceVal;
             resultat.poids = Number(poids);
@@ -2243,6 +2253,7 @@
         function resetForm() {
             document.getElementById('multi-step-form').reset();
             partenaire = undefined;
+            lieu = null;
             souscriptionUtilisee = false;
             updateAvailabilityDatesMax();
             if (souscriptionTimer) {
@@ -2722,7 +2733,7 @@
             }
 
             if (ebillet) {
-                resolvePartenaire();
+                updatePartenaireState();
                 updateAvailabilityDatesMax(ebillet);
                 const refInput = document.getElementById('ref-ebillet');
                 const nameInput = document.getElementById('nom-prenom');
