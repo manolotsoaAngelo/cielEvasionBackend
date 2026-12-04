@@ -1299,9 +1299,9 @@
         <div class="stepper-nav">
             <div class="step-tab active" id="tab-1" onclick="goToStep(1)">1. Réservation</div>
             <div class="step-tab" id="tab-2" onclick="goToStep(2)">2. Disponibilités</div>
-            <div class="step-tab" id="tab-3" onclick="goToStep(3)">3. Lieu</div>
-            <div class="step-tab" id="tab-4" onclick="goToStep(4)">4. Souscription</div>
-            <div class="step-tab" id="tab-5" onclick="goToStep(5)">5. Mes infos</div>
+            <div class="step-tab" id="tab-3" onclick="goToStep(3)" style="display: none;">3. Lieu</div>
+            <div class="step-tab" id="tab-4" onclick="goToStep(4)" style="display: none;">4. Souscription</div>
+            <div class="step-tab" id="tab-5" onclick="goToStep(5)">3. Mes infos</div>
         </div>
         <form id="multi-step-form" onsubmit="handleFormSubmit(event)">
             <div class="step-content active" id="step-1">
@@ -1746,7 +1746,7 @@
         let currentStep = 1;
         const totalSteps = 5;
         const LIEU_PARTENAIRE_ID = "15d9204a-b1d1-4288-8e5e-24e0fde1b8d3";
-        let showLieuStep = true;
+        let showLieuStep = false;
         const stepLabels = {
             1: "Réservation",
             2: "Disponibilités",
@@ -1757,10 +1757,10 @@
 
         function isStepSkipped(step) {
             if (step === 3) {
-                return !showLieuStep;
+                return !ebillet || !showLieuStep;
             }
             if (step === 4) {
-                return !!(ebillet && ebillet.souscription === true);
+                return !ebillet || ebillet.souscription === true;
             }
             return false;
         }
@@ -1780,7 +1780,7 @@
             });
         }
 
-        function updateStepUI() {
+        function updateStepUI(skipScroll = false) {
             let visibleStepIndex = 1;
             for (let i = 1; i <= totalSteps; i++) {
                 document.getElementById(`step-${i}`).classList.remove('active');
@@ -1797,9 +1797,11 @@
                             tab.classList.add('completed');
                         } else if (i === currentStep) {
                             tab.classList.add('active');
-                            try {
-                                tab.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-                            } catch (e) { }
+                            if (!skipScroll) {
+                                try {
+                                    tab.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+                                } catch (e) { }
+                            }
                         }
                     }
                 }
@@ -1868,6 +1870,8 @@
                 sendReturnMessage({ type_msg: "send_maj", data: ebillet });
 
                 if (!ebillet) {
+                    syncLieuStepState(false);
+                    updateStepUI(true);
                     showPopup("Aucun e-billet trouvé avec la référence saisie.", "e-Billet introuvable");
                     return false;
                 }
@@ -2272,7 +2276,7 @@
         function resetForm() {
             document.getElementById('multi-step-form').reset();
             ebillet = undefined;
-            syncLieuStepState(true);
+            syncLieuStepState(false);
             souscriptionUtilisee = false;
             updateAvailabilityDatesMax();
             if (souscriptionTimer) {
@@ -2815,6 +2819,10 @@
         });
 
         window.addEventListener('DOMContentLoaded', () => {
+            if (!ebillet) {
+                syncLieuStepState(false);
+                updateStepUI(true);
+            }
             let minDate = new Date();
             minDate.setDate(minDate.getDate() + 3);
 
