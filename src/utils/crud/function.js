@@ -93,24 +93,30 @@ export async function create_order_new(wixData) {
   if (prix_article.er) {
     prix += prix_article.er;
   }
+  let TVA = 20;
+
+  /*
+
+  fichier partenaires_services wix mntContribution ligne 56
+  page partenaire comptabilite wix ligne 343
+
   let ciel_evasion_id = "15d9204a-b1d1-4288-8e5e-24e0fde1b8d3";
   let partenaire = [await PartenairesService.getByIdEbillet(report._id)];
-  let TVA;
-  if (
-    partenaire
-      .map((a) => a._id)
-      .join(" ")
-      .includes(ciel_evasion_id)
-  ) {
-    TVA = 10;
-  } else {
-    TVA = 20;
-    /*
-    TVA = Number(
-      Math.round((lineItems.tax / (lineItems.price - lineItems.tax)) * 100)
-    );
-    */
-  }
+if (
+  partenaire
+    .map((a) => a._id)
+    .join(" ")
+    .includes(ciel_evasion_id)
+) {
+  TVA = 10;
+} else {
+  TVA = 20;
+
+  TVA = Number(
+    Math.round((lineItems.tax / (lineItems.price - lineItems.tax)) * 100)
+  );
+}
+  */
   let tax = prix - prix / (1 + TVA / 100);
   delete command.paymentStatus;
   let methode;
