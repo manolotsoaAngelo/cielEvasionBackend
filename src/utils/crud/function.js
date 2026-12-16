@@ -59,11 +59,7 @@ function creerLigne({ nom, prixTTC, productId, imageId, width, height }) {
     return {
         productName: { original: nom, translated: nom },
         catalogReference: { catalogItemId: productId, appId: WIX_STORES_APP_ID },
-        image: {
-            url: `https://static.wixstatic.com/media/${imageId}`,
-            width,
-            height,
-        },
+        image: `https://static.wixstatic.com/media/${imageId}`,
         itemType: { preset: "PHYSICAL" },
         quantity: 1,
         price: montantWix(prixTTC),
@@ -144,7 +140,7 @@ export async function create_order_new(wixData) {
     const fullOrder = {
         status: "APPROVED",
         channelInfo: { type: "WEB" },
-        paymentStatus: wixData.methode_paiement === "Successful" ? "PAID" : "NOT_PAID",
+        paymentStatus: "NOT_PAID",
         currency: "EUR",
         weightUnit: "KG",
         buyerLanguage: "fr",
