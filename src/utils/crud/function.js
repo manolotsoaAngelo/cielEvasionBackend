@@ -167,6 +167,12 @@ export async function create_order_new(wixData) {
             weight: 0,
             name: `Prolongation : +12 mois supplémentaires e-Billet n° ${report.ref}`,
             quantity: 1,
+            taxInfo: {
+                taxName: "VAT",       // the tax label shown on the order
+                taxRate: "0.20",      // 20% as decimal
+                taxableAmount: { amount: "100.00" },
+                taxIncludedInPrice: false
+            },
             sku: "",
             lineItemType: "PHYSICAL",
             tax: taxProlongation,
@@ -197,6 +203,12 @@ export async function create_order_new(wixData) {
             weight: 0,
             name: `La Garantie : Échanges et Report e-Billet n° ${report.ref}`,
             quantity: 1,
+            taxInfo: {
+                taxName: "VAT",       // the tax label shown on the order
+                taxRate: "0.20",      // 20% as decimal
+                taxableAmount: { amount: "100.00" },
+                taxIncludedInPrice: false
+            },
             sku: "",
             lineItemType: "PHYSICAL",
             tax: taxEr,
