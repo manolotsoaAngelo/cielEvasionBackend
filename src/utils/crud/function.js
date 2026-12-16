@@ -1,3 +1,4 @@
+import wixStoresBackend from "wix-stores-backend";
 import EbilletsService from "../../services/ebillets.js";
 import UsersService from "../../services/users.js";
 import OrdersService from "../../services/orders.js";
@@ -44,7 +45,9 @@ export function tri_reportByASC_ref(result = []) {
             return prefixA === prefixB;
         });
 
-        array_ref.sort((a, b) => String(a.ref || "").localeCompare(String(b.ref || "")));
+        array_ref.sort((a, b) =>
+            String(a.ref || "").localeCompare(String(b.ref || ""))
+        );
         array_result = array_result.concat(array_ref);
         seen.add(prefixA);
     }
@@ -85,7 +88,7 @@ export async function create_order_new(wixData) {
     const prixEr = Number(prix_article.er) || 0;
     const prix = prixProlongation + prixEr;
 
-    // Taux TVA à 20 % (à adapter si une règle partenaire spécifique s'applique)
+    // Taux TVA à 20 %
     const TVA = 20;
     const tax = calculerTaxeIncluse(prix, TVA);
 
@@ -224,5 +227,5 @@ export async function create_order_new(wixData) {
     await EbilletsService.updateEbillet(report);
     command.lineItems = items;
 
-    return await OrdersService.insert(command);
+    return await wixStoresBackend.createOrder(command);
 }
