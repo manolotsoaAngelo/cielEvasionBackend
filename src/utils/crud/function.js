@@ -1,260 +1,135 @@
+/*
+import {
+  tri_reportByASC_ref,
+  tri_ebilletByASC_ref,
+  tri_ebilletByASC_Date,
+  tri_ebilletByDEC_Date_Byrdv,
+  create_order_new
+} from "../utils/crud/function.js";
+*/
 
 import EbilletsService from "../../services/ebillets.js";
 import UsersService from "../../services/users.js";
 import OrdersService from "../../services/orders.js";
+import PartenairesService from "../../services/partenaires.js";
 
-const TVA = 20;
-
-// ======================================================
-// FONCTIONS DE TRI
-// ======================================================
-
-export function tri_ebilletByDEC_Date_Byrdv(array_result = []) {
+export function tri_ebilletByDEC_Date_Byrdv(array_result) {
     return [...array_result].sort((a, b) => {
         const dateA = new Date(a.rdv).getTime();
         const dateB = new Date(b.rdv).getTime();
-
-        if (dateA > dateB) return -1;
-        if (dateA < dateB) return 1;
-        return 0;
-    });
-}
-
-export function tri_ebilletByASC_Date(array_result = []) {
-    return [...array_result].sort((a, b) => {
-        const dateA = new Date(a.datePriseRdvClient).getTime();
-        const dateB = new Date(b.datePriseRdvClient).getTime();
-
         if (dateA < dateB) return -1;
         if (dateA > dateB) return 1;
         return 0;
     });
 }
 
-export function tri_ebilletByASC_ref(array_result = []) {
+export function tri_ebilletByASC_Date(array_result) {
     return [...array_result].sort((a, b) => {
-        if (a.ref < b.ref) return -1;
-        if (a.ref > b.ref) return 1;
+        const dateA = new Date(a.datePriseRdvClient).getTime();
+        const dateB = new Date(b.datePriseRdvClient).getTime();
+        if (dateA > dateB) return -1;
+        if (dateA < dateB) return 1;
         return 0;
     });
 }
 
-export function tri_reportByASC_ref(result = []) {
-    let array_result = [];
-    let seen = new Set();
-
-    for (let item of result) {
-        let [prefixA] = String(item.ref || "").split("-");
-
-        if (seen.has(prefixA)) continue;
-
-        let array_ref = result.filter((itemB) => {
-            let [prefixB] = String(itemB.ref || "").split("-");
-            return prefixA === prefixB;
-        });
-
-        array_ref.sort((a, b) =>
-            String(a.ref || "").localeCompare(String(b.ref || ""))
-        );
-
-        array_result = array_result.concat(array_ref);
-        seen.add(prefixA);
-    }
-
+export function tri_ebilletByASC_ref(array_result) {
+    array_result.sort((a, b) => {
+        if (a.ref < b.ref) return -1;
+        if (a.ref > b.ref) return 1;
+        return 0;
+    });
     return array_result;
 }
 
-// ======================================================
-// CALCUL TVA
-// ======================================================
-
-// Calcule la TVA incluse dans un prix TTC
-function calculerTaxeIncluse(montantTTC, tauxTVA = TVA) {
-    const montant = Number(montantTTC) || 0;
-    const taux = Number(tauxTVA) || 0;
-
-    if (montant <= 0 || taux <= 0) return 0;
-
-    return Number(
-        (montant - montant / (1 + taux / 100)).toFixed(2)
-    );
+export function tri_reportByASC_ref(result) {
+    let array_result = [];
+    let seen = new Set();
+    for (let item of result) {
+        let array_ref = [];
+        let [prefixA] = item.ref.split("-");
+        for (let itemB of result) {
+            let [prefixB] = itemB.ref.split("-");
+            if (prefixA === prefixB && !array_ref.includes(itemB)) {
+                array_ref.push(itemB);
+            }
+        }
+        array_ref.sort((a, b) => a.ref.localeCompare(b.ref));
+        if (!seen.has(prefixA)) {
+            array_result = array_result.concat(array_ref);
+            seen.add(prefixA);
+        }
+    }
+    return array_result;
 }
-
-// Format des montants pour Wix
-function creerMontantWix(montant) {
-    return {
-        amount: Number(montant || 0).toFixed(2),
-    };
-}
-
-// Informations fiscales pour une ligne de commande
-function creerTaxInfo(montantTTC, tauxTVA = TVA) {
-    const montantTVA = calculerTaxeIncluse(montantTTC, tauxTVA);
-
-    const montantHT = Number(
-        (Number(montantTTC) - montantTVA).toFixed(2)
-    );
-
-    return {
-        taxAmount: creerMontantWix(montantTVA),
-
-        taxableAmount: creerMontantWix(montantHT),
-
-        taxRate: (tauxTVA / 100).toString(),
-
-        taxIncludedInPrice: true,
-
-        taxBreakdown: [
-            {
-                taxName: `TVA (${tauxTVA} %)`,
-                taxType: "Value Added Tax",
-                jurisdiction: "France",
-                jurisdictionType: "COUNTRY",
-                rate: (tauxTVA / 100).toString(),
-
-                taxableAmount: creerMontantWix(montantHT),
-
-                taxAmount: creerMontantWix(montantTVA),
-            },
-        ],
-    };
-}
-
-// Informations fiscales globales de la commande
-function creerTaxInfoCommande(items, tauxTVA = TVA) {
-    const totalTax = Number(
-        items.reduce((total, item) => {
-            return total + Number(item.tax || 0);
-        }, 0).toFixed(2)
-    );
-
-    const totalHT = Number(
-        items.reduce((total, item) => {
-            return total + Number(item.price || 0) - Number(item.tax || 0);
-        }, 0).toFixed(2)
-    );
-
-    return {
-        totalTax: creerMontantWix(totalTax),
-
-        taxBreakdown: totalTax > 0
-            ? [
-                {
-                    taxName: `TVA (${tauxTVA} %)`,
-                    taxType: "Value Added Tax",
-                    jurisdiction: "France",
-                    jurisdictionType: "COUNTRY",
-                    rate: (tauxTVA / 100).toString(),
-
-                    aggregatedTaxAmount: creerMontantWix(totalTax),
-                },
-            ]
-            : [],
-    };
-}
-
-// ======================================================
-// CREATION COMMANDE
-// ======================================================
 
 export async function create_order_new(wixData) {
+    let report = await EbilletsService.getByRef(wixData.data.ref);
+    let address = await UsersService.getById(wixData.address._id);
+    let prix_article = wixData.prix_article;
+    let methode_paiement = wixData.methode_paiement;
+    let variable_line_commande, command;
 
-    // Récupération des informations
-    const report = await EbilletsService.getByRef(wixData.data.ref);
-
-    const address = await UsersService.getById(wixData.address._id);
-
-    const prix_article = wixData.prix_article || {};
-
-    const methode_paiement = wixData.methode_paiement;
-
-    // Récupération de la commande originale
     let ref = report.ref;
-    let command;
-
     if (report.commande) {
-
         command = await OrdersService.getById(report.commande);
-
     } else {
-
-        const report_clone = await EbilletsService.getByidArticle(
-            report.article
-        );
-
+        let report_clone = await EbilletsService.getByidArticle(report.article);
         ref = report_clone.ref;
-
         command = await OrdersService.getByNumber(
             Number(ref.replace(/^[A-Za-z]/, "").split("-")[0])
         );
     }
-
-    if (!command || !Array.isArray(command.lineItems)) {
-        throw new Error("Commande Wix introuvable ou lineItems invalide.");
+    if (command.lineItems.length > 1) {
+        variable_line_commande = parseInt(ref.split("-")[1]) - 1;
+    } else {
+        variable_line_commande = 0;
     }
-
-    // Identification de la ligne de commande
-    const variable_line_commande =
-        command.lineItems.length > 1
-            ? parseInt(ref.split("-")[1], 10) - 1
-            : 0;
-
-    if (
-        variable_line_commande < 0 ||
-        variable_line_commande >= command.lineItems.length
-    ) {
-        throw new Error("Ligne de commande introuvable : " + ref);
+    let lineItems = command.lineItems[variable_line_commande];
+    let prix = 0;
+    if (prix_article.prolongation) {
+        prix += prix_article.prolongation;
     }
+    if (prix_article.er) {
+        prix += prix_article.er;
+    }
+    let TVA = 20;
 
-    // Prix
-    const prixProlongation = Number(prix_article.prolongation) || 0;
-
-    const prixEr = Number(prix_article.er) || 0;
-
-    const prix = Number(
-        (prixProlongation + prixEr).toFixed(2)
+    /*
+  
+    fichier partenaires_services wix mntContribution ligne 56
+    page partenaire comptabilite wix ligne 343
+  
+    let ciel_evasion_id = "15d9204a-b1d1-4288-8e5e-24e0fde1b8d3";
+    let partenaire = [await PartenairesService.getByIdEbillet(report._id)];
+  if (
+    partenaire
+      .map((a) => a._id)
+      .join(" ")
+      .includes(ciel_evasion_id)
+  ) {
+    TVA = 10;
+  } else {
+    TVA = 20;
+  
+    TVA = Number(
+      Math.round((lineItems.tax / (lineItems.price - lineItems.tax)) * 100)
     );
+  }
+    */
 
-    // TVA 20 %
-    const taxProlongation = calculerTaxeIncluse(
-        prixProlongation,
-        TVA
-    );
-
-    const taxEr = calculerTaxeIncluse(
-        prixEr,
-        TVA
-    );
-
-    const tax = Number(
-        (taxProlongation + taxEr).toFixed(2)
-    );
-
-    // ==================================================
-    // PAIEMENT
-    // ==================================================
+    let tax = prix - prix / (1 + TVA / 100);
+    let taxRate = (TVA / 100).toFixed(2); // ✅ "0.20" ou "0.10"
 
     delete command.paymentStatus;
-
     let methode;
-
     if (methode_paiement === "Successful") {
-
         command.paymentStatus = "PAID";
-
         methode = "Cartes de crédit/débit";
-
     } else {
-
         command.paymentStatus = "NOT_PAID";
-
         methode = "Offline";
     }
-
-    // ==================================================
-    // NETTOYAGE COMMANDE ORIGINALE
-    // ==================================================
-
     delete command.number;
     delete command.cartId;
     delete command.totals;
@@ -262,256 +137,258 @@ export async function create_order_new(wixData) {
     delete command.billingInfo;
     delete command.buyerInfo;
     delete command.enteredBy;
-
     command.buyerNote = null;
 
-    // ==================================================
-    // INFORMATIONS CLIENT
-    // ==================================================
+    let member = await UsersService.getByEmail(address.loginEmail);
+    let shippingInfo;
+    let billingInfo;
 
-    const member = await UsersService.getByEmail(address.loginEmail);
+    // ✅ Adresse France forcée automatiquement
+    let adresseFrance = {
+        addressLine: "",
+        city: "",
+        country: "FR",
+        postalCode: "",
+    };
 
-    if (!member) {
-        throw new Error("Membre introuvable : " + address.loginEmail);
+    if (address.contactDetails.addresses.length > 0) {
+        adresseFrance = address.contactDetails.addresses[0];
+        // ✅ Forcer la France pour le calcul TVA 20 %
+        adresseFrance.country = "FR";
     }
 
-    const hasSavedAddress =
-        address.contactDetails &&
-        Array.isArray(address.contactDetails.addresses) &&
-        address.contactDetails.addresses.length > 0;
-
-    const baseAddress = hasSavedAddress
-        ? { ...address.contactDetails.addresses[0] }
-        : {
-            addressLine: "",
-            city: "",
-            country: "FR",
-            postalCode: "",
-        };
-
-    if (!baseAddress.country) {
-        baseAddress.country = "FR";
-    }
-
-    // Livraison
-    command.shippingInfo = {
+    shippingInfo = {
         email: member.loginEmail,
         lastName: member.lastName,
         firstName: member.firstName,
-
-        shipmentDetails: {
-            address: { ...baseAddress },
-        },
+        shipmentDetails: { address: adresseFrance },
     };
 
-    // Facturation
-    command.billingInfo = {
+    billingInfo = {
         email: member.loginEmail,
         paymentMethod: methode,
         lastName: member.lastName,
         firstName: member.firstName,
-
-        address: { ...baseAddress },
+        address: adresseFrance,
     };
 
-    // Acheteur
-    command.buyerInfo = {
+    let buyerInfo = {
         email: member.loginEmail,
         lastName: member.lastName,
         firstName: member.firstName,
         id: member._id,
     };
 
-    // Conservation de la logique existante
-    if (
-        command.billingInfo.address &&
-        command.shippingInfo.shipmentDetails.address
-    ) {
-        if (
-            command.billingInfo.address.country &&
-            command.shippingInfo.shipmentDetails.address.country
-        ) {
-            delete command.billingInfo.address.country;
+    command.shippingInfo = shippingInfo;
+    command.billingInfo = billingInfo;
+    command.buyerInfo = buyerInfo;
 
-            delete command.shippingInfo.shipmentDetails.address.country;
-        }
-    }
-
-    // ==================================================
-    // TOTAUX
-    // ==================================================
+    // ✅ NE PLUS SUPPRIMER country :
+    // delete command.billingInfo.address.country;
+    // delete command.shippingInfo.shipmentDetails.address.country;
 
     command.totals = {
-        subtotal: Number((prix - tax).toFixed(2)),
-
-        total: Number(prix.toFixed(2)),
-
-        tax: Number(tax.toFixed(2)),
+        subtotal: parseFloat((prix - tax).toFixed(2)),
+        total: parseFloat(prix.toFixed(2)),
+        tax: parseFloat(tax.toFixed(2)),
+        // ✅ AJOUT affichage TVA
+        taxRate: TVA,
+        taxIncluded: true,
     };
 
-    // Indique que les prix comprennent la TVA
+    // ✅ AJOUT ventilation TVA niveau commande
+    command.taxInfo = {
+        totalTax: { value: tax.toFixed(2) },
+        taxBreakdown: [
+            {
+                taxName: "TVA",
+                taxType: "VAT",
+                rate: taxRate,
+                aggregatedTaxAmount: { value: tax.toFixed(2) },
+            },
+        ],
+    };
+
     command.taxIncludedInPrices = true;
 
-    // ==================================================
-    // CREATION DES LIGNES
-    // ==================================================
+    let line = command.lineItems[variable_line_commande];
+    delete line.options;
+    delete line.customTextFields;
+    delete command.lineItems;
 
-    const items = [];
+    let item = [];
 
-    // --------------------------------------------------
-    // PROLONGATION
-    // --------------------------------------------------
+    if (prix_article.prolongation) {
+        let tax_prolongation = parseFloat(
+            (
+                prix_article.prolongation -
+                prix_article.prolongation / (1 + TVA / 100)
+            ).toFixed(2)
+        );
 
-    if (prixProlongation > 0) {
-
-        const line_prolongation = {
-
+        let line_prolongation = {
             weight: 0,
-
             name:
-                "Prolongation : +12 mois supplémentaires e-Billet n° " +
-                report.ref,
-
+                "Prolongation : +12 mois supplémentaires e-Billet n° " + report.ref + "",
             quantity: 1,
-
             sku: "",
-
             lineItemType: "PHYSICAL",
-
-            tax: taxProlongation,
-
-            // Informations TVA Wix
-            taxInfo: creerTaxInfo(prixProlongation, TVA),
-
-            price: prixProlongation,
-
+            tax: tax_prolongation,
+            price: prix_article.prolongation,
             translatedName:
-                "Prolongation : +12 mois supplémentaires e-Billet n° " +
-                report.ref,
-
-            totalPrice: prixProlongation,
-
+                "Prolongation : +12 mois supplémentaires e-Billet n° " + report.ref + "",
+            totalPrice: prix_article.prolongation,
             priceData: {
-                price: prixProlongation,
-                totalPrice: prixProlongation,
+                price: prix_article.prolongation,
+                totalPrice: prix_article.prolongation,
                 taxIncludedInPrice: true,
             },
-
             taxIncludedInPrice: true,
-
+            // ✅ AJOUT taxDetails + rateBreakdown pour la colonne Taxes du reçu
+            taxDetails: {
+                taxableAmount: {
+                    amount: parseFloat(
+                        (prix_article.prolongation / (1 + TVA / 100)).toFixed(2)
+                    ).toFixed(2),
+                },
+                taxRate: taxRate,
+                totalTax: { amount: tax_prolongation.toFixed(2) },
+                rateBreakdown: [
+                    {
+                        taxName: "TVA",
+                        taxType: "VAT",
+                        rate: taxRate,
+                        taxableAmount: {
+                            amount: parseFloat(
+                                (prix_article.prolongation / (1 + TVA / 100)).toFixed(2)
+                            ).toFixed(2),
+                        },
+                        taxAmount: { amount: tax_prolongation.toFixed(2) },
+                    },
+                ],
+            },
+            taxInfo: {
+                taxRate: taxRate,
+                taxableAmount: {
+                    amount: parseFloat(
+                        (prix_article.prolongation / (1 + TVA / 100)).toFixed(2)
+                    ).toFixed(2),
+                },
+                taxAmount: { amount: tax_prolongation.toFixed(2) },
+                taxIncludedInPrice: true,
+                taxBreakdown: [
+                    {
+                        taxName: "TVA",
+                        taxType: "VAT",
+                        rate: taxRate,
+                        taxableAmount: {
+                            amount: parseFloat(
+                                (prix_article.prolongation / (1 + TVA / 100)).toFixed(2)
+                            ).toFixed(2),
+                        },
+                        taxAmount: { amount: tax_prolongation.toFixed(2) },
+                    },
+                ],
+            },
             productId: "59925db5-99be-3797-15df-9aaca85334ba",
-
             mediaItem: {
                 altText: null,
-
                 id: "5192e0_967c61eadc7d409eae2be1cffde6c6df~mv2.jpg",
-
-                src:
-                    "wix:image://v1/5192e0_967c61eadc7d409eae2be1cffde6c6df~mv2.jpg/file.jpg#originWidth=400&originHeight=300",
-
+                src: "wix:image://v1/5192e0_967c61eadc7d409eae2be1cffde6c6df~mv2.jpg/file.jpg#originWidth=400&originHeight=300",
                 type: "IMAGE",
             },
-
             discount: 0,
         };
-
-        items.push(line_prolongation);
-
+        item.push(line_prolongation);
         report.prolonge = true;
     }
 
-    // --------------------------------------------------
-    // GARANTIE ECHANGES ET REPORT
-    // --------------------------------------------------
+    if (prix_article.er) {
+        let tax_ER = parseFloat(
+            (prix_article.er - prix_article.er / (1 + TVA / 100)).toFixed(2)
+        );
 
-    if (prixEr > 0) {
-
-        const line_ER = {
-
+        let line_ER = {
             weight: 0,
-
             name:
-                "La Garantie : Échanges et Report e-Billet n° " +
-                report.ref,
-
+                "La Garantie : Échanges et Report​​​​ e-Billet n° ​" + report.ref + "",
             quantity: 1,
-
             sku: "",
-
             lineItemType: "PHYSICAL",
-
-            tax: taxEr,
-
-            // Informations TVA Wix
-            taxInfo: creerTaxInfo(prixEr, TVA),
-
-            price: prixEr,
-
+            tax: tax_ER,
+            price: prix_article.er,
             translatedName:
-                "La Garantie : Échanges et Report e-Billet n° " +
-                report.ref,
-
-            totalPrice: prixEr,
-
+                "La Garantie : Échanges et Report​​​​​​ e-Billet n° ​" + report.ref + "",
+            totalPrice: prix_article.er,
             priceData: {
-                price: prixEr,
-                totalPrice: prixEr,
+                price: prix_article.er,
+                totalPrice: prix_article.er,
                 taxIncludedInPrice: true,
             },
-
             taxIncludedInPrice: true,
-
+            // ✅ AJOUT taxDetails + rateBreakdown pour la colonne Taxes du reçu
+            taxDetails: {
+                taxableAmount: {
+                    amount: parseFloat(
+                        (prix_article.er / (1 + TVA / 100)).toFixed(2)
+                    ).toFixed(2),
+                },
+                taxRate: taxRate,
+                totalTax: { amount: tax_ER.toFixed(2) },
+                rateBreakdown: [
+                    {
+                        taxName: "TVA",
+                        taxType: "VAT",
+                        rate: taxRate,
+                        taxableAmount: {
+                            amount: parseFloat(
+                                (prix_article.er / (1 + TVA / 100)).toFixed(2)
+                            ).toFixed(2),
+                        },
+                        taxAmount: { amount: tax_ER.toFixed(2) },
+                    },
+                ],
+            },
+            taxInfo: {
+                taxRate: taxRate,
+                taxableAmount: {
+                    amount: parseFloat(
+                        (prix_article.er / (1 + TVA / 100)).toFixed(2)
+                    ).toFixed(2),
+                },
+                taxAmount: { amount: tax_ER.toFixed(2) },
+                taxIncludedInPrice: true,
+                taxBreakdown: [
+                    {
+                        taxName: "TVA",
+                        taxType: "VAT",
+                        rate: taxRate,
+                        taxableAmount: {
+                            amount: parseFloat(
+                                (prix_article.er / (1 + TVA / 100)).toFixed(2)
+                            ).toFixed(2),
+                        },
+                        taxAmount: { amount: tax_ER.toFixed(2) },
+                    },
+                ],
+            },
             productId: "ec1c5528-c66a-1cd1-357f-98724fc56788",
-
             mediaItem: {
                 altText: null,
-
                 id: "5192e0_dbe6b39e57ff46778c3f744c55f5da47~mv2.jpg",
-
-                src:
-                    "wix:image://v1/5192e0_dbe6b39e57ff46778c3f744c55f5da47~mv2.jpg/file.jpg#originWidth=3000&originHeight=1875",
-
+                src: "wix:image://v1/5192e0_dbe6b39e57ff46778c3f744c55f5da47~mv2.jpg/file.jpg#originWidth=3000&originHeight=1875",
                 type: "IMAGE",
             },
-
             discount: 0,
         };
-
-        items.push(line_ER);
-
-        report.nb_er = (Number(report.nb_er) || 0) + 1;
-
+        item.push(line_ER);
+        report.nb_er++;
         report.souscription = true;
     }
 
-    // ==================================================
-    // VERIFICATION DES LIGNES
-    // ==================================================
-
-    if (items.length === 0) {
-        throw new Error("Aucun article à ajouter à la commande.");
-    }
-
-    // ==================================================
-    // INFORMATIONS FISCALES GLOBALES WIX
-    // ==================================================
-
-    command.taxInfo = creerTaxInfoCommande(items, TVA);
-
-    // ==================================================
-    // MISE A JOUR E-BILLET
-    // ==================================================
-
-    delete command.lineItems;
-
     await EbilletsService.updateEbillet(report);
 
-    // Nouvelles lignes de commande
-    command.lineItems = items;
-
-    // ==================================================
-    // CREATION COMMANDE WIX
-    // ==================================================
+    command.lineItems = item;
 
     return await OrdersService.insert(command);
 }
