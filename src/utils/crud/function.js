@@ -1,126 +1,93 @@
-/*
-import {
-  tri_reportByASC_ref,
-  tri_ebilletByASC_ref,
-  tri_ebilletByASC_Date,
-  tri_ebilletByDEC_Date_Byrdv,
-  create_order_new
-} from "../utils/crud/function.js";
-*/
-
 import EbilletsService from "../../services/ebillets.js";
 import UsersService from "../../services/users.js";
 import OrdersService from "../../services/orders.js";
 import PartenairesService from "../../services/partenaires.js";
 
-export function tri_ebilletByDEC_Date_Byrdv(array_result) {
+export function tri_ebilletByDEC_Date_Byrdv(array_result = []) {
     return [...array_result].sort((a, b) => {
         const dateA = new Date(a.rdv).getTime();
         const dateB = new Date(b.rdv).getTime();
-        if (dateA < dateB) return -1;
-        if (dateA > dateB) return 1;
-        return 0;
-    });
-}
-
-export function tri_ebilletByASC_Date(array_result) {
-    return [...array_result].sort((a, b) => {
-        const dateA = new Date(a.datePriseRdvClient).getTime();
-        const dateB = new Date(b.datePriseRdvClient).getTime();
         if (dateA > dateB) return -1;
         if (dateA < dateB) return 1;
         return 0;
     });
 }
 
-export function tri_ebilletByASC_ref(array_result) {
-    array_result.sort((a, b) => {
+export function tri_ebilletByASC_Date(array_result = []) {
+    return [...array_result].sort((a, b) => {
+        const dateA = new Date(a.datePriseRdvClient).getTime();
+        const dateB = new Date(b.datePriseRdvClient).getTime();
+        if (dateA < dateB) return -1;
+        if (dateA > dateB) return 1;
+        return 0;
+    });
+}
+
+export function tri_ebilletByASC_ref(array_result = []) {
+    return [...array_result].sort((a, b) => {
         if (a.ref < b.ref) return -1;
         if (a.ref > b.ref) return 1;
         return 0;
     });
+}
+
+export function tri_reportByASC_ref(result = []) {
+    let array_result = [];
+    let seen = new Set();
+
+    for (let item of result) {
+        let [prefixA] = String(item.ref || "").split("-");
+        if (seen.has(prefixA)) continue;
+
+        let array_ref = result.filter((itemB) => {
+            let [prefixB] = String(itemB.ref || "").split("-");
+            return prefixA === prefixB;
+        });
+
+        array_ref.sort((a, b) => String(a.ref || "").localeCompare(String(b.ref || "")));
+        array_result = array_result.concat(array_ref);
+        seen.add(prefixA);
+    }
+
     return array_result;
 }
 
-export function tri_reportByASC_ref(result) {
-    let array_result = [];
-    let seen = new Set();
-    for (let item of result) {
-        let array_ref = [];
-        let [prefixA] = item.ref.split("-");
-        for (let itemB of result) {
-            let [prefixB] = itemB.ref.split("-");
-            if (prefixA === prefixB && !array_ref.includes(itemB)) {
-                array_ref.push(itemB);
-            }
-        }
-        array_ref.sort((a, b) => a.ref.localeCompare(b.ref));
-        if (!seen.has(prefixA)) {
-            array_result = array_result.concat(array_ref);
-            seen.add(prefixA);
-        }
-    }
-    return array_result;
+function calculerTaxeIncluse(montantTTC, tauxTVA) {
+    const montant = Number(montantTTC) || 0;
+    const taux = Number(tauxTVA) || 0;
+    const taxe = montant - montant / (1 + taux / 100);
+    return parseFloat(taxe.toFixed(2));
 }
 
 export async function create_order_new(wixData) {
-    let report = await EbilletsService.getByRef(wixData.data.ref);
-    let address = await UsersService.getById(wixData.address._id);
-    let prix_article = wixData.prix_article;
-    let methode_paiement = wixData.methode_paiement;
-    let variable_line_commande, command;
+    const report = await EbilletsService.getByRef(wixData.data.ref);
+    const address = await UsersService.getById(wixData.address._id);
+    const prix_article = wixData.prix_article || {};
+    const methode_paiement = wixData.methode_paiement;
 
     let ref = report.ref;
+    let command;
+
     if (report.commande) {
         command = await OrdersService.getById(report.commande);
     } else {
-        let report_clone = await EbilletsService.getByidArticle(report.article);
+        const report_clone = await EbilletsService.getByidArticle(report.article);
         ref = report_clone.ref;
         command = await OrdersService.getByNumber(
             Number(ref.replace(/^[A-Za-z]/, "").split("-")[0])
         );
     }
-    if (command.lineItems.length > 1) {
-        variable_line_commande = parseInt(ref.split("-")[1]) - 1;
-    } else {
-        variable_line_commande = 0;
-    }
-    let lineItems = command.lineItems[variable_line_commande];
-    let prix = 0;
-    if (prix_article.prolongation) {
-        prix += prix_article.prolongation;
-    }
-    if (prix_article.er) {
-        prix += prix_article.er;
-    }
-    let TVA = 20;
 
-    /*
+    const variable_line_commande =
+        command.lineItems.length > 1 ? parseInt(ref.split("-")[1], 10) - 1 : 0;
 
-    fichier partenaires_services wix mntContribution ligne 56
-    page partenaire comptabilite wix ligne 343
+    const prixProlongation = Number(prix_article.prolongation) || 0;
+    const prixEr = Number(prix_article.er) || 0;
+    const prix = prixProlongation + prixEr;
 
-    let ciel_evasion_id = "15d9204a-b1d1-4288-8e5e-24e0fde1b8d3";
-    let partenaire = [await PartenairesService.getByIdEbillet(report._id)];
-  if (
-    partenaire
-      .map((a) => a._id)
-      .join(" ")
-      .includes(ciel_evasion_id)
-  ) {
-    TVA = 10;
-  } else {
-    TVA = 20;
-
-    TVA = Number(
-      Math.round((lineItems.tax / (lineItems.price - lineItems.tax)) * 100)
-    );
-  }
-    */
-    let tax = prix - prix / (1 + TVA / 100);
-
-    // ✅ Taux TVA au format décimal pour Wix ("0.20" ou "0.10")
-    let taxRate = (TVA / 100).toFixed(2);
+    // Taux TVA à 20 % (à adapter si une règle partenaire spécifique s'applique)
+    const TVA = 20;
+    const tax = calculerTaxeIncluse(prix, TVA);
 
     delete command.paymentStatus;
     let methode;
@@ -131,6 +98,7 @@ export async function create_order_new(wixData) {
         command.paymentStatus = "NOT_PAID";
         methode = "Offline";
     }
+
     delete command.number;
     delete command.cartId;
     delete command.totals;
@@ -139,113 +107,76 @@ export async function create_order_new(wixData) {
     delete command.buyerInfo;
     delete command.enteredBy;
     command.buyerNote = null;
-    let member = await UsersService.getByEmail(address.loginEmail);
-    let shippingInfo;
-    let billingInfo;
 
-    // ✅ Récupération de l'adresse existante ou création d'une adresse France par défaut
-    let adresseFrance = {
-        addressLine: "",
-        city: "",
-        country: "FR",
-        postalCode: "",
-    };
-    if (address.contactDetails.addresses.length > 0) {
-        adresseFrance = address.contactDetails.addresses[0];
-        // ✅ FORCER LE PAYS EN FRANCE (pour calcul TVA 20 %)
-        adresseFrance.country = "FR";
+    const member = await UsersService.getByEmail(address.loginEmail);
+    const hasSavedAddress =
+        address.contactDetails &&
+        Array.isArray(address.contactDetails.addresses) &&
+        address.contactDetails.addresses.length > 0;
+
+    const baseAddress = hasSavedAddress
+        ? { ...address.contactDetails.addresses[0] }
+        : {
+            addressLine: "",
+            city: "",
+            country: "FR",
+            postalCode: "",
+        };
+
+    if (!baseAddress.country) {
+        baseAddress.country = "FR";
     }
 
-    shippingInfo = {
+    command.shippingInfo = {
         email: member.loginEmail,
         lastName: member.lastName,
         firstName: member.firstName,
-        shipmentDetails: { address: adresseFrance },
+        shipmentDetails: {
+            address: { ...baseAddress },
+        },
     };
-    billingInfo = {
+
+    command.billingInfo = {
         email: member.loginEmail,
         paymentMethod: methode,
         lastName: member.lastName,
         firstName: member.firstName,
-        address: adresseFrance,
+        address: { ...baseAddress },
     };
 
-    let buyerInfo = {
+    command.buyerInfo = {
         email: member.loginEmail,
         lastName: member.lastName,
         firstName: member.firstName,
         id: member._id,
     };
-    command.shippingInfo = shippingInfo;
-    command.billingInfo = billingInfo;
-    command.buyerInfo = buyerInfo;
-
-    // ✅ NE PLUS SUPPRIMER country : indispensable pour que Wix calcule la TVA française (20 %)
-    // (ancien code supprimait "country" des deux adresses, ce qui empêchait l'affichage "TVA (20 %)")
 
     command.totals = {
         subtotal: parseFloat((prix - tax).toFixed(2)),
         total: parseFloat(prix.toFixed(2)),
         tax: parseFloat(tax.toFixed(2)),
-        // ✅ AJOUT : affichage TVA (20 %) / (10 %)
-        taxRate: TVA,
-        taxIncluded: true,
     };
 
-    // ✅ AJOUT : ventilation fiscale Wix pour afficher "TVA (20 %)"
-    command.taxInfo = {
-        totalTax: { value: tax.toFixed(2) },
-        taxBreakdown: [
-            {
-                taxName: "TVA",
-                taxType: "VAT",
-                rate: taxRate,
-                aggregatedTaxAmount: { value: tax.toFixed(2) },
-            },
-        ],
-    };
+    const items = [];
 
-    // ✅ AJOUT : indique à Wix que les prix incluent la taxe
-    command.taxIncludedInPrices = true;
-
-    let line = command.lineItems[variable_line_commande];
-    delete line.options;
-    delete line.customTextFields;
-    delete command.lineItems;
-    let item = [];
-    if (prix_article.prolongation) {
-        let tax_prolongation = parseFloat(
-            (
-                prix_article.prolongation -
-                prix_article.prolongation / (1 + TVA / 100)
-            ).toFixed(2)
-        );
-        let line_prolongation = {
+    if (prixProlongation > 0) {
+        const taxProlongation = calculerTaxeIncluse(prixProlongation, TVA);
+        items.push({
             weight: 0,
-            name:
-                "Prolongation : +12 mois supplémentaires e-Billet n° " + report.ref + "",
+            name: `Prolongation : +12 mois supplémentaires e-Billet n° ${report.ref}`,
             quantity: 1,
             sku: "",
             lineItemType: "PHYSICAL",
-            tax: tax_prolongation,
-            price: prix_article.prolongation,
-            translatedName:
-                "Prolongation : +12 mois supplémentaires e-Billet n° " + report.ref + "",
-            totalPrice: prix_article.prolongation,
+            tax: taxProlongation,
+            price: prixProlongation,
+            translatedName: `Prolongation : +12 mois supplémentaires e-Billet n° ${report.ref}`,
+            totalPrice: prixProlongation,
             priceData: {
-                price: prix_article.prolongation,
-                totalPrice: prix_article.prolongation,
+                price: prixProlongation,
+                totalPrice: prixProlongation,
                 taxIncludedInPrice: true,
             },
             taxIncludedInPrice: true,
-            // ✅ AJOUT : taux + base + montant par ligne (affiche TVA (20 %))
-            taxInfo: {
-                taxRate: taxRate,
-                taxableAmount: parseFloat(
-                    (prix_article.prolongation / (1 + TVA / 100)).toFixed(2)
-                ),
-                taxAmount: tax_prolongation,
-            },
             productId: "59925db5-99be-3797-15df-9aaca85334ba",
             mediaItem: {
                 altText: null,
@@ -254,40 +185,28 @@ export async function create_order_new(wixData) {
                 type: "IMAGE",
             },
             discount: 0,
-        };
-        item.push(line_prolongation);
+        });
         report.prolonge = true;
     }
-    if (prix_article.er) {
-        let tax_ER = parseFloat(
-            (prix_article.er - prix_article.er / (1 + TVA / 100)).toFixed(2)
-        );
-        let line_ER = {
+
+    if (prixEr > 0) {
+        const taxEr = calculerTaxeIncluse(prixEr, TVA);
+        items.push({
             weight: 0,
-            name:
-                "La Garantie : Échanges et Report​​​​ e-Billet n° ​" + report.ref + "",
+            name: `La Garantie : Échanges et Report e-Billet n° ${report.ref}`,
             quantity: 1,
             sku: "",
             lineItemType: "PHYSICAL",
-            tax: tax_ER,
-            price: prix_article.er,
-            translatedName:
-                "La Garantie : Échanges et Report​​​​​​ e-Billet n° ​" + report.ref + "",
-            totalPrice: prix_article.er,
+            tax: taxEr,
+            price: prixEr,
+            translatedName: `La Garantie : Échanges et Report e-Billet n° ${report.ref}`,
+            totalPrice: prixEr,
             priceData: {
-                price: prix_article.er,
-                totalPrice: prix_article.er,
+                price: prixEr,
+                totalPrice: prixEr,
                 taxIncludedInPrice: true,
             },
             taxIncludedInPrice: true,
-            // ✅ AJOUT : taux + base + montant par ligne (affiche TVA (20 %))
-            taxInfo: {
-                taxRate: taxRate,
-                taxableAmount: parseFloat(
-                    (prix_article.er / (1 + TVA / 100)).toFixed(2)
-                ),
-                taxAmount: tax_ER,
-            },
             productId: "ec1c5528-c66a-1cd1-357f-98724fc56788",
             mediaItem: {
                 altText: null,
@@ -296,16 +215,14 @@ export async function create_order_new(wixData) {
                 type: "IMAGE",
             },
             discount: 0,
-        };
-        item.push(line_ER);
-        report.nb_er++;
+        });
+        report.nb_er = (Number(report.nb_er) || 0) + 1;
         report.souscription = true;
     }
-    await EbilletsService.updateEbillet(report);
-    command.lineItems = item;
 
-    // ✅ IMPORTANT : Wix exige que taxInfo soit aussi au niveau de chaque ligne
-    // lors de l'insertion (déjà ajouté sur line_prolongation et line_ER)
+    delete command.lineItems;
+    await EbilletsService.updateEbillet(report);
+    command.lineItems = items;
 
     return await OrdersService.insert(command);
 }
