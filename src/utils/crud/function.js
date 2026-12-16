@@ -1,4 +1,3 @@
-import wixStoresBackend from "wix-stores-backend";
 import EbilletsService from "../../services/ebillets.js";
 import UsersService from "../../services/users.js";
 import OrdersService from "../../services/orders.js";
@@ -227,5 +226,5 @@ export async function create_order_new(wixData) {
     await EbilletsService.updateEbillet(report);
     command.lineItems = items;
 
-    return await wixStoresBackend.createOrder(command);
+    return await OrdersService.insert(command);
 }
