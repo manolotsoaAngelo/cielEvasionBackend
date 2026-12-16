@@ -96,10 +96,10 @@ export async function create_order_new(wixData) {
     let TVA = 20;
 
     /*
-  
+
     fichier partenaires_services wix mntContribution ligne 56
     page partenaire comptabilite wix ligne 343
-  
+
     let ciel_evasion_id = "15d9204a-b1d1-4288-8e5e-24e0fde1b8d3";
     let partenaire = [await PartenairesService.getByIdEbillet(report._id)];
   if (
@@ -111,7 +111,7 @@ export async function create_order_new(wixData) {
     TVA = 10;
   } else {
     TVA = 20;
-  
+
     TVA = Number(
       Math.round((lineItems.tax / (lineItems.price - lineItems.tax)) * 100)
     );
@@ -142,47 +142,34 @@ export async function create_order_new(wixData) {
     let member = await UsersService.getByEmail(address.loginEmail);
     let shippingInfo;
     let billingInfo;
+
+    // ✅ Récupération de l'adresse existante ou création d'une adresse France par défaut
+    let adresseFrance = {
+        addressLine: "",
+        city: "",
+        country: "FR",
+        postalCode: "",
+    };
     if (address.contactDetails.addresses.length > 0) {
-        shippingInfo = {
-            email: member.loginEmail,
-            lastName: member.lastName,
-            firstName: member.firstName,
-            shipmentDetails: { address: address.contactDetails.addresses[0] },
-        };
-        billingInfo = {
-            email: member.loginEmail,
-            paymentMethod: methode,
-            lastName: member.lastName,
-            firstName: member.firstName,
-            address: address.contactDetails.addresses[0],
-        };
-    } else {
-        shippingInfo = {
-            email: member.loginEmail,
-            lastName: member.lastName,
-            firstName: member.firstName,
-            shipmentDetails: {
-                address: {
-                    addressLine: "",
-                    city: "",
-                    country: "FR",
-                    postalCode: "",
-                },
-            },
-        };
-        billingInfo = {
-            email: member.loginEmail,
-            paymentMethod: methode,
-            lastName: member.lastName,
-            firstName: member.firstName,
-            address: {
-                addressLine: "",
-                city: "",
-                country: "FR",
-                postalCode: "",
-            },
-        };
+        adresseFrance = address.contactDetails.addresses[0];
+        // ✅ FORCER LE PAYS EN FRANCE (pour calcul TVA 20 %)
+        adresseFrance.country = "FR";
     }
+
+    shippingInfo = {
+        email: member.loginEmail,
+        lastName: member.lastName,
+        firstName: member.firstName,
+        shipmentDetails: { address: adresseFrance },
+    };
+    billingInfo = {
+        email: member.loginEmail,
+        paymentMethod: methode,
+        lastName: member.lastName,
+        firstName: member.firstName,
+        address: adresseFrance,
+    };
+
     let buyerInfo = {
         email: member.loginEmail,
         lastName: member.lastName,
@@ -192,18 +179,9 @@ export async function create_order_new(wixData) {
     command.shippingInfo = shippingInfo;
     command.billingInfo = billingInfo;
     command.buyerInfo = buyerInfo;
-    if (
-        command.billingInfo.address &&
-        command.shippingInfo.shipmentDetails.address
-    ) {
-        if (
-            command.billingInfo.address.country &&
-            command.shippingInfo.shipmentDetails.address.country
-        ) {
-            delete command.billingInfo.address.country;
-            delete command.shippingInfo.shipmentDetails.address.country;
-        }
-    }
+
+    // ✅ NE PLUS SUPPRIMER country : indispensable pour que Wix calcule la TVA française (20 %)
+    // (ancien code supprimait "country" des deux adresses, ce qui empêchait l'affichage "TVA (20 %)")
 
     command.totals = {
         subtotal: parseFloat((prix - tax).toFixed(2)),
