@@ -118,6 +118,10 @@ export async function create_order_new(wixData) {
   }
     */
     let tax = prix - prix / (1 + TVA / 100);
+
+    // ✅ Taux TVA au format décimal pour Wix ("0.20" ou "0.10")
+    let taxRate = (TVA / 100).toFixed(2);
+
     delete command.paymentStatus;
     let methode;
     if (methode_paiement === "Successful") {
@@ -200,27 +204,31 @@ export async function create_order_new(wixData) {
             delete command.shippingInfo.shipmentDetails.address.country;
         }
     }
+
     command.totals = {
         subtotal: parseFloat((prix - tax).toFixed(2)),
         total: parseFloat(prix.toFixed(2)),
         tax: parseFloat(tax.toFixed(2)),
-        // ✅ AJOUT : taux et inclusion explicites pour affichage TVA (20% / 10%)
+        // ✅ AJOUT : affichage TVA (20 %) / (10 %)
         taxRate: TVA,
         taxIncluded: true,
     };
 
-    // ✅ AJOUT : ventilation fiscale Wix pour afficher "TVA (20%)"
+    // ✅ AJOUT : ventilation fiscale Wix pour afficher "TVA (20 %)"
     command.taxInfo = {
         totalTax: { value: tax.toFixed(2) },
         taxBreakdown: [
             {
                 taxName: "TVA",
                 taxType: "VAT",
-                rate: (TVA / 100).toFixed(2),
+                rate: taxRate,
                 aggregatedTaxAmount: { value: tax.toFixed(2) },
             },
         ],
     };
+
+    // ✅ AJOUT : indique à Wix que les prix incluent la taxe
+    command.taxIncludedInPrices = true;
 
     let line = command.lineItems[variable_line_commande];
     delete line.options;
@@ -228,6 +236,12 @@ export async function create_order_new(wixData) {
     delete command.lineItems;
     let item = [];
     if (prix_article.prolongation) {
+        let tax_prolongation = parseFloat(
+            (
+                prix_article.prolongation -
+                prix_article.prolongation / (1 + TVA / 100)
+            ).toFixed(2)
+        );
         let line_prolongation = {
             weight: 0,
             name:
@@ -235,12 +249,7 @@ export async function create_order_new(wixData) {
             quantity: 1,
             sku: "",
             lineItemType: "PHYSICAL",
-            tax: parseFloat(
-                (
-                    prix_article.prolongation -
-                    prix_article.prolongation / (1 + TVA / 100)
-                ).toFixed(2)
-            ),
+            tax: tax_prolongation,
             price: prix_article.prolongation,
             translatedName:
                 "Prolongation : +12 mois supplémentaires e-Billet n° " + report.ref + "",
@@ -251,18 +260,13 @@ export async function create_order_new(wixData) {
                 taxIncludedInPrice: true,
             },
             taxIncludedInPrice: true,
-            // ✅ AJOUT : taux + base + montant par ligne
+            // ✅ AJOUT : taux + base + montant par ligne (affiche TVA (20 %))
             taxInfo: {
-                taxRate: (TVA / 100).toFixed(2),
+                taxRate: taxRate,
                 taxableAmount: parseFloat(
                     (prix_article.prolongation / (1 + TVA / 100)).toFixed(2)
                 ),
-                taxAmount: parseFloat(
-                    (
-                        prix_article.prolongation -
-                        prix_article.prolongation / (1 + TVA / 100)
-                    ).toFixed(2)
-                ),
+                taxAmount: tax_prolongation,
             },
             productId: "59925db5-99be-3797-15df-9aaca85334ba",
             mediaItem: {
@@ -277,6 +281,9 @@ export async function create_order_new(wixData) {
         report.prolonge = true;
     }
     if (prix_article.er) {
+        let tax_ER = parseFloat(
+            (prix_article.er - prix_article.er / (1 + TVA / 100)).toFixed(2)
+        );
         let line_ER = {
             weight: 0,
             name:
@@ -284,9 +291,7 @@ export async function create_order_new(wixData) {
             quantity: 1,
             sku: "",
             lineItemType: "PHYSICAL",
-            tax: parseFloat(
-                (prix_article.er - prix_article.er / (1 + TVA / 100)).toFixed(2)
-            ),
+            tax: tax_ER,
             price: prix_article.er,
             translatedName:
                 "La Garantie : Échanges et Report​​​​​​ e-Billet n° ​" + report.ref + "",
@@ -297,15 +302,13 @@ export async function create_order_new(wixData) {
                 taxIncludedInPrice: true,
             },
             taxIncludedInPrice: true,
-            // ✅ AJOUT : taux + base + montant par ligne
+            // ✅ AJOUT : taux + base + montant par ligne (affiche TVA (20 %))
             taxInfo: {
-                taxRate: (TVA / 100).toFixed(2),
+                taxRate: taxRate,
                 taxableAmount: parseFloat(
                     (prix_article.er / (1 + TVA / 100)).toFixed(2)
                 ),
-                taxAmount: parseFloat(
-                    (prix_article.er - prix_article.er / (1 + TVA / 100)).toFixed(2)
-                ),
+                taxAmount: tax_ER,
             },
             productId: "ec1c5528-c66a-1cd1-357f-98724fc56788",
             mediaItem: {
@@ -322,5 +325,9 @@ export async function create_order_new(wixData) {
     }
     await EbilletsService.updateEbillet(report);
     command.lineItems = item;
+
+    // ✅ IMPORTANT : Wix exige que taxInfo soit aussi au niveau de chaque ligne
+    // lors de l'insertion (déjà ajouté sur line_prolongation et line_ER)
+
     return await OrdersService.insert(command);
 }
