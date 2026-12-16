@@ -96,10 +96,10 @@ export async function create_order_new(wixData) {
     let TVA = 20;
 
     /*
-  
+
     fichier partenaires_services wix mntContribution ligne 56
     page partenaire comptabilite wix ligne 343
-  
+
     let ciel_evasion_id = "15d9204a-b1d1-4288-8e5e-24e0fde1b8d3";
     let partenaire = [await PartenairesService.getByIdEbillet(report._id)];
   if (
@@ -111,7 +111,7 @@ export async function create_order_new(wixData) {
     TVA = 10;
   } else {
     TVA = 20;
-  
+
     TVA = Number(
       Math.round((lineItems.tax / (lineItems.price - lineItems.tax)) * 100)
     );
@@ -119,9 +119,32 @@ export async function create_order_new(wixData) {
     */
 
     let tax = prix - prix / (1 + TVA / 100);
-    let taxRate = (TVA / 100).toFixed(2); // ✅ "0.20" ou "0.10"
+    let taxRate = (TVA / 100).toFixed(2); // "0.20" ou "0.10"
 
-    delete command.paymentStatus;
+    // ✅ Nettoyage complet des champs système / lecture seule
+    delete command._id;
+    delete command._owner;
+    delete command._createdDate;
+    delete command._updatedDate;
+    delete command._dateCreated;
+    delete command.activities;
+    delete command.fulfillments;
+    delete command.fulfillmentStatus;
+    delete command.refunds;
+    delete command.number;
+    delete command.cartId;
+    delete command.totals;
+    delete command.shippingInfo;
+    delete command.billingInfo;
+    delete command.buyerInfo;
+    delete command.enteredBy;
+    delete command.taxInfo;
+    delete command.taxIncludedInPrices;
+    delete command.nouveau_champ_id;
+    delete command.customField;
+    delete command.discount;
+    command.buyerNote = null;
+
     let methode;
     if (methode_paiement === "Successful") {
         command.paymentStatus = "PAID";
@@ -130,20 +153,12 @@ export async function create_order_new(wixData) {
         command.paymentStatus = "NOT_PAID";
         methode = "Offline";
     }
-    delete command.number;
-    delete command.cartId;
-    delete command.totals;
-    delete command.shippingInfo;
-    delete command.billingInfo;
-    delete command.buyerInfo;
-    delete command.enteredBy;
-    command.buyerNote = null;
 
     let member = await UsersService.getByEmail(address.loginEmail);
     let shippingInfo;
     let billingInfo;
 
-    // ✅ Adresse France forcée automatiquement
+    // ✅ Adresse France cohérente (pas de ville hors France forcée en FR)
     let adresseFrance = {
         addressLine: "",
         city: "",
@@ -152,8 +167,8 @@ export async function create_order_new(wixData) {
     };
 
     if (address.contactDetails.addresses.length > 0) {
-        adresseFrance = address.contactDetails.addresses[0];
-        // ✅ Forcer la France pour le calcul TVA 20 %
+        adresseFrance = { ...address.contactDetails.addresses[0] };
+        // Forcer uniquement le pays, sans casser la ville
         adresseFrance.country = "FR";
     }
 
@@ -183,33 +198,20 @@ export async function create_order_new(wixData) {
     command.billingInfo = billingInfo;
     command.buyerInfo = buyerInfo;
 
-    // ✅ NE PLUS SUPPRIMER country :
-    // delete command.billingInfo.address.country;
-    // delete command.shippingInfo.shipmentDetails.address.country;
-
+    // ✅ On garde le format Stores natif pour OrdersService.insert :
+    // totals + lineItems[].tax + priceData.taxIncludedInPrice
     command.totals = {
         subtotal: parseFloat((prix - tax).toFixed(2)),
         total: parseFloat(prix.toFixed(2)),
         tax: parseFloat(tax.toFixed(2)),
-        // ✅ AJOUT affichage TVA
         taxRate: TVA,
         taxIncluded: true,
     };
 
-    // ✅ AJOUT ventilation TVA niveau commande
-    command.taxInfo = {
-        totalTax: { value: tax.toFixed(2) },
-        taxBreakdown: [
-            {
-                taxName: "TVA",
-                taxType: "VAT",
-                rate: taxRate,
-                aggregatedTaxAmount: { value: tax.toFixed(2) },
-            },
-        ],
-    };
-
-    command.taxIncludedInPrices = true;
+    // ❌ On NE met PAS taxInfo / taxDetails / taxIncludedInPrices ici,
+    // car OrdersService.insert attend le format Stores natif.
+    // L'affichage "TVA (20 %)" dans le reçu Wix dépend de la config fiscale
+    // du tableau de bord (TVA 20 %) et du fait que country = "FR".
 
     let line = command.lineItems[variable_line_commande];
     delete line.options;
@@ -244,52 +246,6 @@ export async function create_order_new(wixData) {
                 taxIncludedInPrice: true,
             },
             taxIncludedInPrice: true,
-            // ✅ AJOUT taxDetails + rateBreakdown pour la colonne Taxes du reçu
-            taxDetails: {
-                taxableAmount: {
-                    amount: parseFloat(
-                        (prix_article.prolongation / (1 + TVA / 100)).toFixed(2)
-                    ).toFixed(2),
-                },
-                taxRate: taxRate,
-                totalTax: { amount: tax_prolongation.toFixed(2) },
-                rateBreakdown: [
-                    {
-                        taxName: "TVA",
-                        taxType: "VAT",
-                        rate: taxRate,
-                        taxableAmount: {
-                            amount: parseFloat(
-                                (prix_article.prolongation / (1 + TVA / 100)).toFixed(2)
-                            ).toFixed(2),
-                        },
-                        taxAmount: { amount: tax_prolongation.toFixed(2) },
-                    },
-                ],
-            },
-            taxInfo: {
-                taxRate: taxRate,
-                taxableAmount: {
-                    amount: parseFloat(
-                        (prix_article.prolongation / (1 + TVA / 100)).toFixed(2)
-                    ).toFixed(2),
-                },
-                taxAmount: { amount: tax_prolongation.toFixed(2) },
-                taxIncludedInPrice: true,
-                taxBreakdown: [
-                    {
-                        taxName: "TVA",
-                        taxType: "VAT",
-                        rate: taxRate,
-                        taxableAmount: {
-                            amount: parseFloat(
-                                (prix_article.prolongation / (1 + TVA / 100)).toFixed(2)
-                            ).toFixed(2),
-                        },
-                        taxAmount: { amount: tax_prolongation.toFixed(2) },
-                    },
-                ],
-            },
             productId: "59925db5-99be-3797-15df-9aaca85334ba",
             mediaItem: {
                 altText: null,
@@ -326,52 +282,6 @@ export async function create_order_new(wixData) {
                 taxIncludedInPrice: true,
             },
             taxIncludedInPrice: true,
-            // ✅ AJOUT taxDetails + rateBreakdown pour la colonne Taxes du reçu
-            taxDetails: {
-                taxableAmount: {
-                    amount: parseFloat(
-                        (prix_article.er / (1 + TVA / 100)).toFixed(2)
-                    ).toFixed(2),
-                },
-                taxRate: taxRate,
-                totalTax: { amount: tax_ER.toFixed(2) },
-                rateBreakdown: [
-                    {
-                        taxName: "TVA",
-                        taxType: "VAT",
-                        rate: taxRate,
-                        taxableAmount: {
-                            amount: parseFloat(
-                                (prix_article.er / (1 + TVA / 100)).toFixed(2)
-                            ).toFixed(2),
-                        },
-                        taxAmount: { amount: tax_ER.toFixed(2) },
-                    },
-                ],
-            },
-            taxInfo: {
-                taxRate: taxRate,
-                taxableAmount: {
-                    amount: parseFloat(
-                        (prix_article.er / (1 + TVA / 100)).toFixed(2)
-                    ).toFixed(2),
-                },
-                taxAmount: { amount: tax_ER.toFixed(2) },
-                taxIncludedInPrice: true,
-                taxBreakdown: [
-                    {
-                        taxName: "TVA",
-                        taxType: "VAT",
-                        rate: taxRate,
-                        taxableAmount: {
-                            amount: parseFloat(
-                                (prix_article.er / (1 + TVA / 100)).toFixed(2)
-                            ).toFixed(2),
-                        },
-                        taxAmount: { amount: tax_ER.toFixed(2) },
-                    },
-                ],
-            },
             productId: "ec1c5528-c66a-1cd1-357f-98724fc56788",
             mediaItem: {
                 altText: null,
