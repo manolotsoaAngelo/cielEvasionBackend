@@ -60,8 +60,7 @@ function creerLigne({ nom, prixTTC, productId, imageId, width, height }) {
         productName: { original: nom, translated: nom },
         catalogReference: { catalogItemId: productId, appId: WIX_STORES_APP_ID },
         image: {
-            id: imageId,
-            url: `wix:image://v1/${imageId}/file.jpg#originWidth=${width}&originHeight=${height}`,
+            url: `https://static.wixstatic.com/media/${imageId}`,
             width,
             height,
         },
